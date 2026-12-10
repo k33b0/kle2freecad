@@ -28,7 +28,7 @@ def _snapper(tol):
     return snap
 
 
-def readDxfLoops(path):
+def readDxfLoops(path, drop_frame=True, origin="Center"):
     """Read a plate DXF and return edgesToLoops() of its edges."""
 
     active = FreeCAD.ActiveDocument
@@ -42,13 +42,12 @@ def readDxfLoops(path):
         FreeCAD.closeDocument(tmp.Name)
         if active:
             FreeCAD.setActiveDocument(active.Name)
-    return edgesToLoops(edges)
+    return edgesToLoops(edges, drop_frame, origin)
 
 
-def edgesToLoops(edges):
-    """Return (loops, skipped). Each loop is the sketch geometry of one closed cutout outline.
-    The plate frame (the outline that contains all others) is dropped, and the cutouts are
-    centered on it. `skipped` is the number of edge chains that do not close."""
+def edgesToLoops(edges, drop_frame=True, origin="Center"):
+    """Return geometry groups and the number of skipped open chains.
+    Use the frame bounds for the origin, or all edge bounds when there is no frame."""
 
     # drop edges that the snap would shrink to one point: two ends within TOL of one earlier point
     # can be up to 2 * TOL apart (Cipulot files have lines of 1e-6 to 1e-4 mm)
@@ -57,21 +56,23 @@ def edgesToLoops(edges):
     boxes = [Part.Compound(g).BoundBox for g in groups]
     frame = max(range(len(groups)), key=lambda i: boxes[i].XLength * boxes[i].YLength, default=None)
     if frame is not None and all(boxes[frame].isInside(b) for i, b in enumerate(boxes) if i != frame):
-        center = boxes[frame].Center
+        bounds = boxes[frame]
     else:  # no frame: center on all cutouts
         frame = None
-        center = Part.Compound(edges).BoundBox.Center
+        bounds = Part.Compound(edges).BoundBox
 
-    shift = FreeCAD.Vector(-center.x, -center.y, 0)
+    x = bounds.XMin if origin in ("Top left", "Bottom left") else bounds.XMax if origin in ("Top right", "Bottom right") else bounds.Center.x
+    y = bounds.YMax if origin in ("Top left", "Top right") else bounds.YMin if origin in ("Bottom left", "Bottom right") else bounds.Center.y
+    shift = FreeCAD.Vector(-x, -y, 0)
     snap = _snapper(TOL)
     loops, skipped = [], 0
     for i, group in enumerate(groups):
-        if i == frame:
+        if drop_frame and i == frame:
             continue
         geoms = [_edgeToGeometry(e.translated(shift), snap) for e in group]
         # closed: every end point is shared by an even number of edges (circles have no ends)
         ends = Counter(tuple(snap(p)) for g in geoms if not isinstance(g, Part.Circle) for p in (g.StartPoint, g.EndPoint))
-        if all(n % 2 == 0 for n in ends.values()):
+        if not drop_frame or all(n % 2 == 0 for n in ends.values()):
             loops.append(geoms)
         else:
             skipped += 1

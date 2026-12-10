@@ -99,7 +99,7 @@ def _pathEdges(d, P):
     return edges
 
 
-def readSvgLoops(path):
+def readSvgLoops(path, drop_frame=True, origin="Center"):
     """Read a plate SVG and return edgesToLoops() of its edges."""
     root = ET.parse(path).getroot()
     s = _mmPerUnit(root)
@@ -115,4 +115,4 @@ def readSvgLoops(path):
         elif tag == "circle":
             c = P((float(el.get("cx", 0)), float(el.get("cy", 0))))
             edges.append(Part.makeCircle(float(el.get("r")) * s, c))
-    return edgesToLoops(edges)
+    return edgesToLoops(edges, drop_frame, origin)

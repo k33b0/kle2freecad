@@ -29,3 +29,14 @@ def get_dxf_dir():
 def set_dxf_dir(path: str) -> None:
     """Remember the folder of the last imported DXF."""
     _pref_group().SetString("LastDxfDir", path)
+
+
+def get_import_options():
+    prefs = _pref_group()
+    return prefs.GetBool("DropOuterFrame", True), prefs.GetString("ImportOrigin", "Center")
+
+
+def set_import_options(drop_frame, origin):
+    prefs = _pref_group()
+    prefs.SetBool("DropOuterFrame", drop_frame)
+    prefs.SetString("ImportOrigin", origin)

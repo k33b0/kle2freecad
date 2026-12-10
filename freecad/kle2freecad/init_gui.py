@@ -142,7 +142,7 @@ class DxfCommand:
 
         from .dxf_read import readDxfLoops
         from .ks_draw import addCutouts
-        from .ks_prefs import get_dxf_dir, set_dxf_dir
+        from .ks_prefs import get_dxf_dir, get_import_options, set_dxf_dir, set_import_options
         from .svg_read import readSvgLoops
 
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
@@ -156,11 +156,34 @@ class DxfCommand:
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(), "Import plate DXF or SVG", f"Not a .dxf or .svg file: {path}")
             return
 
+        options = QtWidgets.QDialog(Gui.getMainWindow())
+        options.setWindowTitle("Import plate options")
+        layout = QtWidgets.QFormLayout(options)
+        frame = QtWidgets.QComboBox()
+        frame.addItems(["Drop outer frame", "Import all lines"])
+        drop_frame, saved_origin = get_import_options()
+        frame.setCurrentIndex(0 if drop_frame else 1)
+        layout.addRow("Outer frame", frame)
+        origin = QtWidgets.QComboBox()
+        origin.addItems(["Center", "Top left", "Top right", "Bottom left", "Bottom right"])
+        saved_index = origin.findText(saved_origin)
+        if saved_index >= 0:
+            origin.setCurrentIndex(saved_index)
+        layout.addRow("Origin", origin)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        buttons.accepted.connect(options.accept)
+        buttons.rejected.connect(options.reject)
+        layout.addRow(buttons)
+        if not options.exec():
+            return
+
+        set_import_options(frame.currentIndex() == 0, origin.currentText())
+
         doc, sketch, body_face = _findTarget()
         in_edit = sketch is not None
 
         try:
-            loops, skipped = read(path)
+            loops, skipped = read(path, frame.currentIndex() == 0, origin.currentText())
         except Exception as e:
             traceback.print_exc()
             QtWidgets.QMessageBox.critical(Gui.getMainWindow(), "Import plate DXF or SVG", f"Cannot read {path}:\n{e}")
